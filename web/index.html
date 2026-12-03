@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14211C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Player">
+<meta name="referrer" content="no-referrer">
+<title>Player</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.8-5.8a.8.8 0 0 0 0-1.4L6.2 5.5a.8.8 0 0 0-1.2.7z" fill="currentColor"/><rect x="16.5" y="5.5" width="2.5" height="13" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><use href="#i-next" transform="matrix(-1 0 0 1 24 0)"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m15.2 15.2 4.8 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4.5v15M9.5 4.5v15M14 5l4.8 14.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+  <symbol id="i-heart-on" viewBox="0 0 24 24"><path d="M12 19.5s-7.5-4.4-7.5-10A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 7.5 2.5c0 5.6-7.5 10-7.5 10z" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+</svg>
+
+<main id="app">
+  <section id="home" class="view" data-view="home">
+    <header class="top"><h1>Home</h1></header>
+    <div id="home-body"></div>
+  </section>
+
+  <section id="search" class="view" data-view="search" hidden>
+    <header class="top">
+      <h1>Search</h1>
+      <form id="search-form" role="search" autocomplete="off">
+        <label class="field">
+          <svg class="ic"><use href="#i-search"/></svg>
+          <input id="q" type="search" name="q" placeholder="Songs, artists, videos" enterkeyhint="search" autocapitalize="off" spellcheck="false">
+        </label>
+      </form>
+      <div class="chips" id="chips" role="tablist">
+        <button type="button" class="chip" data-src="all" aria-pressed="true">All</button>
+        <button type="button" class="chip" data-src="youtube" aria-pressed="false">YouTube</button>
+        <button type="button" class="chip" data-src="music" aria-pressed="false">YouTube Music</button>
+        <button type="button" class="chip" data-src="soundcloud" aria-pressed="false">SoundCloud</button>
+      </div>
+    </header>
+    <div id="search-body"></div>
+  </section>
+
+  <section id="library" class="view" data-view="library" hidden>
+    <header class="top row-between">
+      <h1>Library</h1>
+      <button type="button" class="text-btn" id="open-settings">Settings</button>
+    </header>
+    <div class="seg" id="lib-seg">
+      <button type="button" data-lib="saved" aria-pressed="true">Saved</button>
+      <button type="button" data-lib="recent" aria-pressed="false">History</button>
+    </div>
+    <div id="library-body"></div>
+  </section>
+</main>
+
+<div id="mini" class="mini" hidden>
+  <button type="button" class="mini-open" id="mini-open" aria-label="Open player">
+    <img class="mini-art" id="mini-art" alt="">
+    <span class="mini-text"><span class="mini-title" id="mini-title"></span><span class="mini-artist" id="mini-artist"></span></span>
+  </button>
+  <button type="button" class="icon-btn" id="mini-toggle" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
+  <div class="mini-progress"><span id="mini-bar"></span></div>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="home" aria-current="page"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button>
+  <button type="button" data-tab="search"><svg class="ic"><use href="#i-search"/></svg><span>Search</span></button>
+  <button type="button" data-tab="library"><svg class="ic"><use href="#i-library"/></svg><span>Library</span></button>
+</nav>
+
+<section id="sheet" class="sheet" aria-label="Now playing" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-top">
+      <button type="button" class="icon-btn" id="sheet-close" aria-label="Close player"><svg class="ic"><use href="#i-down"/></svg></button>
+      <div class="seg small" id="mode">
+        <button type="button" data-mode="audio" aria-pressed="true">Audio</button>
+        <button type="button" data-mode="video" aria-pressed="false">Video</button>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <img id="art" alt="">
+      <video id="video" playsinline preload="metadata"></video>
+    </div>
+    <div class="now">
+      <div class="now-text">
+        <h2 id="now-title"></h2>
+        <p id="now-artist"></p>
+      </div>
+      <button type="button" class="icon-btn" id="save" aria-label="Save"><svg class="ic"><use href="#i-heart"/></svg></button>
+    </div>
+    <div class="seek">
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
+      <div class="times"><span id="t-now">0:00</span><span id="t-left">0:00</span></div>
+    </div>
+    <div class="controls">
+      <button type="button" class="icon-btn big" id="prev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button type="button" class="play" id="toggle" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
+      <button type="button" class="icon-btn big" id="next" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+    </div>
+    <h3 class="up-next-title">Up next</h3>
+    <ol id="up-next" class="list"></ol>
+  </div>
+</section>
+
+<dialog id="menu" class="menu">
+  <form method="dialog">
+    <p class="menu-title" id="menu-title"></p>
+    <button value="next">Play next</button>
+    <button value="queue">Add to queue</button>
+    <button value="save" id="menu-save">Save</button>
+    <button value="cancel" class="quiet">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="settings" class="menu wide">
+  <form method="dialog">
+    <div class="row-between"><h2>Settings</h2><button value="close" class="icon-btn" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <label class="toggle"><span>Skip sponsor reads and non-music parts<small>From SponsorBlock, YouTube only</small></span><input type="checkbox" id="set-skip" checked></label>
+    <label class="toggle"><span>Keep playing similar songs<small>When your queue ends</small></span><input type="checkbox" id="set-radio" checked></label>
+    <label class="toggle"><span>Switch to audio when the screen locks<small>Video stops in the background on iPhone</small></span><input type="checkbox" id="set-handoff" checked></label>
+    <h3>Server</h3>
+    <dl id="status" class="status"></dl>
+    <button type="button" class="wide-btn" id="update">Update yt-dlp and restart the server</button>
+  </form>
+</dialog>
+
+<audio id="audio" preload="auto" playsinline></audio>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

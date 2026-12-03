@@ -1,0 +1,6 @@
+yt-dlp[default]
+bgutil-ytdlp-pot-provider
+ytmusicapi
+fastapi
+uvicorn[standard]
+httpx

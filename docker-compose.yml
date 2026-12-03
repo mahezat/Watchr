@@ -12,7 +12,7 @@ services:
     environment:
       POT_URL: http://pot:4416
       # The Vercel copy of the app (exact address, comma-separate if more than one)
-      ALLOWED_ORIGINS: https://REPLACE-WITH-VERCEL-URL
+      ALLOWED_ORIGINS: https://watchr-one.vercel.app
       # Only if YouTube starts asking for a bot check (see SETUP.md):
       # COOKIES_FILE: /data/cookies.txt
     volumes:

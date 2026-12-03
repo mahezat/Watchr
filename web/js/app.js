@@ -1,4 +1,4 @@
-import { api, thumbUrl, keyOf, fmtTime, SOURCE_LABEL, BASE, ping, setServer, normalizeServer, loadFonts } from "./api.js";
+import { api, library, fmtTime, SOURCE_LABEL } from "./api.js";
 import { player, settings, saveSettings } from "./player.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -25,88 +25,77 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
-function setIcon(btn, name) { btn.querySelector("use").setAttribute("href", `#i-${name}`); }
+const setIcon = (btn, name) => btn.querySelector("use").setAttribute("href", `#i-${name}`);
+const thumbOf = (t) => t.thumb || `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`;
 
 let toastTimer;
 function toast(msg) {
-  const t = $("#toast");
-  t.textContent = msg;
-  t.classList.add("show");
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
 }
 player.addEventListener("toast", (e) => toast(e.detail));
 
-// ------------------------------------------------------------ library state
-
-let savedKeys = new Set();
-let lib = { saved: [], recent: [], most: [] };
-async function refreshLibrary() {
-  try {
-    lib = await api.library();
-    savedKeys = new Set(lib.saved.map(keyOf));
-  } catch (e) {
-    toast("Can't reach your server. Is the home box on?");
-  }
-}
-async function toggleSave(t) {
-  const k = keyOf(t);
-  if (savedKeys.has(k)) { savedKeys.delete(k); await api.unsave(t); toast("Removed from Saved"); }
-  else { savedKeys.add(k); await api.save(t); toast("Saved"); }
-  renderSheet();
-  refreshLibrary().then(() => current === "library" && renderLibrary());
-}
-
 // ------------------------------------------------------------------ rows
 
-function meta(t, showSource) {
-  return [t.artist, t.kind === "live" ? "Live" : fmtTime(t.duration), showSource && (SOURCE_LABEL[t.origin] || SOURCE_LABEL[t.source])]
-    .filter(Boolean).join(" · ");
+function meta(t, showKind) {
+  return [t.artist, fmtTime(t.duration), showKind && SOURCE_LABEL[t.origin]].filter(Boolean).join(" · ");
 }
-function isWide(t) { return t.source === "youtube" && t.origin !== "music"; }
 
-function row(t, list, i, { showSource = false } = {}) {
-  const playing = player.current && keyOf(player.current) === keyOf(t);
-  return h("li", { class: `row${playing ? " playing" : ""}`, dataset: { key: keyOf(t) } },
+function row(t, list, i, { showKind = false } = {}) {
+  const playing = player.current && player.current.id === t.id;
+  return h("li", { class: `row${playing ? " playing" : ""}`, dataset: { id: t.id } },
     h("button", { type: "button", class: "row-main", onclick: () => player.playList(list, i) },
-      h("img", { class: `thumb${isWide(t) ? " wide" : ""}`, src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async", crossorigin: "anonymous" }),
+      h("img", { class: `thumb${t.origin === "youtube" ? " wide" : ""}`, src: thumbOf(t), alt: "", loading: "lazy", decoding: "async" }),
       h("span", { class: "row-text" },
-        h("span", { class: "row-title" }, t.title),
-        h("span", { class: "row-meta" }, meta(t, showSource)))),
+        h("span", { class: "row-title", dir: "auto" }, t.title),
+        h("span", { class: "row-meta", dir: "auto" }, meta(t, showKind)))),
     h("button", { type: "button", class: "icon-btn", "aria-label": `More for ${t.title}`, onclick: () => openMenu(t) }, icon("more")));
 }
 
 function card(t, list, i) {
   return h("button", { type: "button", class: "card", onclick: () => player.playList(list, i) },
-    h("img", { src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async", crossorigin: "anonymous" }),
-    h("span", { class: "row-title" }, t.title),
-    h("span", { class: "row-meta" }, t.artist || ""));
+    h("img", { src: thumbOf(t), alt: "", loading: "lazy", decoding: "async" }),
+    h("span", { class: "row-title", dir: "auto" }, t.title),
+    h("span", { class: "row-meta", dir: "auto" }, t.artist || ""));
 }
 
 function markPlaying() {
-  const k = player.current ? keyOf(player.current) : "";
-  for (const r of $$(".row")) r.classList.toggle("playing", r.dataset.key === k);
+  const id = player.current ? player.current.id : "";
+  for (const r of $$(".row[data-id]")) r.classList.toggle("playing", r.dataset.id === id);
 }
 
 // ------------------------------------------------------------------ menu
 
-async function openMenu(t) {
+function openMenu(t) {
   const d = $("#menu");
   $("#menu-title").textContent = t.title;
-  $("#menu-save").textContent = savedKeys.has(keyOf(t)) ? "Remove from Saved" : "Save";
+  $("#menu-save").textContent = library.isSaved(t.id) ? "Remove from Saved" : "Save";
   d.returnValue = "";
   d.showModal();
-  d.addEventListener("close", function done() {
-    d.removeEventListener("close", done);
+  d.addEventListener("close", () => {
     if (d.returnValue === "next") player.playNext(t);
     else if (d.returnValue === "queue") player.addToQueue(t);
     else if (d.returnValue === "save") toggleSave(t);
-  });
+  }, { once: true });
+}
+function toggleSave(t) {
+  if (library.isSaved(t.id)) { library.unsave(t.id); toast("Removed from Saved"); }
+  else { library.save(t); toast("Saved"); }
+  renderSheet();
+  if (current !== "search") render(current);
 }
 
 // ------------------------------------------------------------------ tabs
 
 let current = "home";
+function render(view) {
+  if (view === "home") renderHome();
+  if (view === "library") renderLibrary();
+  if (view === "search" && !$("#q").value.trim()) renderRecentSearches();
+}
 function show(view) {
   current = view;
   for (const v of $$(".view")) v.hidden = v.dataset.view !== view;
@@ -114,9 +103,7 @@ function show(view) {
     if (b.dataset.tab === view) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
-  if (view === "home") renderHome();
-  if (view === "library") renderLibrary();
-  if (view === "search" && !$("#q").value) { renderRecentSearches(); }
+  render(view);
   window.scrollTo(0, 0);
 }
 $("#tabs").addEventListener("click", (e) => {
@@ -128,108 +115,90 @@ $("#tabs").addEventListener("click", (e) => {
 
 // ------------------------------------------------------------------ home
 
-async function renderHome() {
-  await refreshLibrary();
+function renderHome() {
   const body = $("#home-body");
   body.replaceChildren();
-  if (!lib.recent.length && !lib.saved.length) {
+  const recent = library.recent(), most = library.onRepeat(), saved = library.saved();
+  if (!recent.length && !saved.length) {
     body.append(h("p", { class: "empty" }, "Nothing played yet."),
       h("button", { type: "button", class: "wide-btn", onclick: () => { show("search"); $("#q").focus(); } }, "Search for something to play"));
     return;
   }
-  if (lib.recent.length) {
-    body.append(h("h2", { class: "section" }, "Jump back in"),
-      h("div", { class: "shelf" }, lib.recent.slice(0, 12).map((t, i, l) => card(t, l, i))));
+  if (recent.length) {
+    const l = recent.slice(0, 12);
+    body.append(h("h2", { class: "section" }, "Jump back in"), h("div", { class: "shelf" }, l.map((t, i) => card(t, l, i))));
   }
-  if (lib.most.length) {
-    body.append(h("h2", { class: "section" }, "On repeat"),
-      h("ol", { class: "list" }, lib.most.slice(0, 6).map((t, i, l) => row(t, l, i))));
+  if (most.length) {
+    body.append(h("h2", { class: "section" }, "On repeat"), h("ol", { class: "list" }, most.slice(0, 6).map((t, i, l) => row(t, l, i))));
   }
-  if (lib.saved.length) {
-    body.append(h("h2", { class: "section" }, "Saved"),
-      h("ol", { class: "list" }, lib.saved.slice(0, 8).map((t, i) => row(t, lib.saved, i))));
-    if (lib.saved.length > 8) body.append(h("button", { type: "button", class: "more", onclick: () => show("library") }, `All ${lib.saved.length} saved`));
+  if (saved.length) {
+    body.append(h("h2", { class: "section" }, "Saved"), h("ol", { class: "list" }, saved.slice(0, 8).map((t, i) => row(t, saved, i))));
+    if (saved.length > 8) body.append(h("button", { type: "button", class: "more", onclick: () => show("library") }, `All ${saved.length} saved`));
   }
 }
 
 // ------------------------------------------------------------------ search
 
-let source = "all";
-let seq = 0;
-let debounce;
-const RECENT_Q = "player.recentSearches";
+let source = "all", seq = 0, debounce, lastRes = null;
 
-function recentSearches() { try { return JSON.parse(localStorage.getItem(RECENT_Q)) || []; } catch { return []; } }
-function rememberSearch(q) {
-  const l = [q, ...recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8);
-  try { localStorage.setItem(RECENT_Q, JSON.stringify(l)); } catch {}
-}
 function renderRecentSearches() {
-  const l = recentSearches();
+  const l = library.searches();
   const body = $("#search-body");
   body.replaceChildren();
   if (!l.length) return;
   body.append(h("h2", { class: "section" }, "Recent searches"),
-    h("div", { class: "recent-q" }, l.map((q) => h("button", { type: "button", onclick: () => { $("#q").value = q; runSearch(q); } }, q))));
+    h("div", { class: "recent-q" }, l.map((q) => h("button", { type: "button", dir: "auto", onclick: () => { $("#q").value = q; runSearch(q); } }, q))));
 }
 
-const SECTION = [
-  ["music", "Songs"],
-  ["youtube", "Videos"],
-  ["soundcloud", "SoundCloud"],
-];
+function renderResults(res) {
+  const body = $("#search-body");
+  body.replaceChildren();
+  const err = res.errors || {};
+  const sections = source === "all" ? [["music", "Songs"], ["youtube", "Videos"]] : [[source, null]];
+  let any = false;
+  for (const [src, title] of sections) {
+    const list = res.results[src] || [];
+    if (err[src] && !list.length) body.append(h("p", { class: "err" }, `${title || "Search"} didn't load. Try again.`));
+    if (!list.length) continue;
+    any = true;
+    const shown = source === "all" ? list.slice(0, 5) : list;
+    if (title) body.append(h("h2", { class: "section" }, title));
+    body.append(h("ol", { class: "list" }, shown.map((t, i) => row(t, list, i))));
+    if (source === "all" && list.length > 5) {
+      body.append(h("button", { type: "button", class: "more", onclick: () => setSource(src) }, `More ${title.toLowerCase()}`));
+    }
+  }
+  if (!any && !Object.keys(err).length) body.append(h("p", { class: "empty", dir: "auto" }, `No results for "${res.q}".`));
+}
 
 async function runSearch(q) {
   q = q.trim();
   if (!q) return renderRecentSearches();
   const my = ++seq;
-  const body = $("#search-body");
-  body.replaceChildren(...Array.from({ length: 6 }, () => h("div", { class: "skeleton" })));
-  let res;
+  $("#search-body").replaceChildren(...Array.from({ length: 6 }, () => h("div", { class: "skeleton" })));
   try {
-    res = await api.search(q, source);
+    const res = await api.search(q);
+    if (my !== seq) return;
+    lastRes = res;
+    library.rememberSearch(q);
+    renderResults(res);
   } catch (e) {
-    if (my === seq) body.replaceChildren(h("p", { class: "err" }, e.message));
-    return;
-  }
-  if (my !== seq) return;
-  rememberSearch(q);
-  body.replaceChildren();
-  const err = res.errors || {};
-  if (source === "all") {
-    let any = false;
-    for (const [src, title] of SECTION) {
-      const list = res.results[src] || [];
-      if (err[src]) body.append(h("h2", { class: "section" }, title), h("p", { class: "err" }, err[src]));
-      if (!list.length) continue;
-      any = true;
-      body.append(h("h2", { class: "section" }, title),
-        h("ol", { class: "list" }, list.slice(0, 5).map((t, i) => row(t, list, i))));
-      if (list.length > 5) {
-        body.append(h("button", { type: "button", class: "more", onclick: () => setSource(src) }, `More from ${SOURCE_LABEL[src]}`));
-      }
-    }
-    if (!any && !Object.keys(err).length) body.append(h("p", { class: "empty" }, `No results for "${q}".`));
-  } else {
-    const list = res.results[source] || [];
-    if (err[source]) body.append(h("p", { class: "err" }, err[source]));
-    else if (!list.length) body.append(h("p", { class: "empty" }, `No results for "${q}".`));
-    body.append(h("ol", { class: "list" }, list.map((t, i) => row(t, list, i))));
+    if (my === seq) $("#search-body").replaceChildren(h("p", { class: "err" }, e.message));
   }
 }
-
 function setSource(s) {
   source = s;
   for (const c of $$("#chips .chip")) c.setAttribute("aria-pressed", String(c.dataset.src === s));
   window.scrollTo(0, 0);
-  runSearch($("#q").value);
+  if (lastRes && lastRes.q === $("#q").value.trim()) renderResults(lastRes);
+  else runSearch($("#q").value);
 }
 $("#chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) setSource(c.dataset.src); });
 $("#q").addEventListener("input", (e) => {
   clearTimeout(debounce);
   const q = e.target.value;
   if (!q.trim()) { seq++; return renderRecentSearches(); }
-  if (q.trim().length >= 2) debounce = setTimeout(() => runSearch(q), 450);
+  if (q.trim().length >= 2) debounce = setTimeout(() => runSearch(q), 500);
 });
 $("#search-form").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -241,13 +210,12 @@ $("#search-form").addEventListener("submit", (e) => {
 // ------------------------------------------------------------------ library
 
 let libTab = "saved";
-async function renderLibrary() {
-  await refreshLibrary();
-  const list = libTab === "saved" ? lib.saved : lib.recent;
+function renderLibrary() {
+  const list = libTab === "saved" ? library.saved() : library.recent(200);
   const body = $("#library-body");
   body.replaceChildren();
   if (!list.length) {
-    body.append(h("p", { class: "empty" }, libTab === "saved" ? "Nothing saved yet. Use the heart in the player, or More on any song." : "Nothing played yet."));
+    body.append(h("p", { class: "empty" }, libTab === "saved" ? "Nothing saved yet. Tap the heart in the player, or ••• on any song." : "Nothing played yet."));
     return;
   }
   if (libTab === "saved") {
@@ -259,7 +227,7 @@ async function renderLibrary() {
         player.playList(s, 0);
       } }, "Shuffle")));
   }
-  body.append(h("ol", { class: "list" }, list.map((t, i) => row(t, list, i, { showSource: true }))));
+  body.append(h("ol", { class: "list" }, list.map((t, i) => row(t, list, i, { showKind: true }))));
 }
 $("#lib-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-lib]");
@@ -269,15 +237,36 @@ $("#lib-seg").addEventListener("click", (e) => {
   renderLibrary();
 });
 
+// ------------------------------------------------------------------ the video box
+// The YouTube iframe must never be moved in the page (that reloads it), so it
+// stays put and is positioned over whichever slot is showing.
+
+const box = $("#yt-box"), sheet = $("#sheet");
+function placeBox() {
+  const t = player.current;
+  const open = !sheet.hidden;
+  const slot = open ? $("#stage-slot") : $("#mini-slot");
+  if (!t || (!open && $("#mini").hidden)) { box.classList.add("off"); return; }
+  const r = slot.getBoundingClientRect();
+  box.classList.remove("off");
+  box.classList.toggle("full-pos", open);
+  box.classList.toggle("mini-pos", !open);
+  Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+}
+window.addEventListener("resize", placeBox);
+window.addEventListener("orientationchange", () => setTimeout(placeBox, 300));
+sheet.addEventListener("scroll", placeBox, { passive: true });
+
 // ------------------------------------------------------------------ mini player
 
 function renderMini() {
   const t = player.current;
   $("#mini").hidden = !t;
-  if (!t) return;
-  $("#mini-art").src = thumbUrl(t.thumb);
-  $("#mini-title").textContent = t.title;
-  $("#mini-artist").textContent = t.artist || "";
+  if (t) {
+    $("#mini-title").textContent = t.title;
+    $("#mini-artist").textContent = t.artist || "";
+  }
+  placeBox();
 }
 function renderPlayState() {
   const playing = player.playing;
@@ -287,36 +276,44 @@ function renderPlayState() {
   }
 }
 $("#mini-toggle").addEventListener("click", () => player.toggle());
+$("#mini-next").addEventListener("click", () => player.next());
 $("#mini-open").addEventListener("click", () => openSheet());
 
 // ------------------------------------------------------------------ player sheet
 
-const sheet = $("#sheet");
 function openSheet() {
   if (!player.current) return;
   sheet.hidden = false;
+  sheet.scrollTop = 0;
   document.body.style.overflow = "hidden";
   history.pushState({ sheet: true }, "");
   renderSheet();
+  requestAnimationFrame(placeBox);
 }
 function closeSheet(fromPop = false) {
   if (sheet.hidden) return;
   sheet.hidden = true;
   document.body.style.overflow = "";
+  placeBox();
   if (!fromPop && history.state && history.state.sheet) history.back();
 }
 $("#sheet-close").addEventListener("click", () => closeSheet());
 window.addEventListener("popstate", () => closeSheet(true));
 document.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea")) return;
+  if (e.target.matches("input, textarea") || document.querySelector("dialog[open]")) return;
   if (e.key === "Escape") closeSheet();
   if (e.key === " " && player.current) { e.preventDefault(); player.toggle(); }
 });
+$("#lock-help").addEventListener("click", () => $("#lock-dlg").showModal());
 
+// Tint the player from the artwork (loaded separately so a missing CORS header can't break the picture)
 let tintFor = "";
-function tintFrom(img, key) {
-  if (tintFor === key) return;
-  const apply = () => {
+function tint(t) {
+  if (tintFor === t.id) return;
+  tintFor = t.id;
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
     try {
       const c = document.createElement("canvas");
       c.width = c.height = 24;
@@ -329,25 +326,20 @@ function tintFrom(img, key) {
         const weight = 0.15 + (mx - mn) / 255; // favor colorful pixels over grey
         r += d[i] * weight; g += d[i + 1] * weight; b += d[i + 2] * weight; w += weight;
       }
-      const [hh, ss, ll] = rgbToHsl(r / w, g / w, b / w);
-      // keep it dark enough for light text
+      const [hh, ss, ll] = hsl(r / w, g / w, b / w);
       document.documentElement.style.setProperty("--tint", `hsl(${hh} ${Math.min(ss, 55)}% ${Math.min(Math.max(ll, 18), 30)}%)`);
-      tintFor = key;
     } catch {}
   };
-  if (img.complete && img.naturalWidth) apply();
-  else img.addEventListener("load", apply, { once: true });
+  img.src = thumbOf(t);
 }
-function rgbToHsl(r, g, b) {
+function hsl(r, g, b) {
   r /= 255; g /= 255; b /= 255;
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
   let hh = 0, s = 0;
-  const l = (mx + mn) / 2;
   if (mx !== mn) {
     const d = mx - mn;
     s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-    hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    hh *= 60;
+    hh = (mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   }
   return [Math.round(hh), Math.round(s * 100), Math.round(l * 100)];
 }
@@ -355,162 +347,104 @@ function rgbToHsl(r, g, b) {
 function renderSheet() {
   const t = player.current;
   if (!t) return;
-  const art = $("#art");
-  const src = thumbUrl(t.thumb);
-  if (art.getAttribute("src") !== src) art.src = src;
-  tintFrom(art, keyOf(t));
+  tint(t);
   $("#now-title").textContent = t.title;
-  $("#now-artist").textContent = [t.artist, SOURCE_LABEL[t.origin] || SOURCE_LABEL[t.source]].filter(Boolean).join(" · ");
-  const saved = savedKeys.has(keyOf(t));
+  $("#now-artist").textContent = [t.artist, SOURCE_LABEL[t.origin]].filter(Boolean).join(" · ");
+  const saved = library.isSaved(t.id);
   $("#save").classList.toggle("on", saved);
   setIcon($("#save"), saved ? "heart-on" : "heart");
   $("#save").setAttribute("aria-label", saved ? "Remove from Saved" : "Save");
-  sheet.classList.toggle("video", player.mode === "video");
-  const videoOk = t.source === "youtube" && !(player.info && !player.info.video);
-  $('#mode [data-mode="video"]').disabled = !videoOk;
-  for (const b of $$("#mode button")) b.setAttribute("aria-pressed", String(b.dataset.mode === player.mode));
+  if (sheet.hidden) return;
   const up = player.queue.slice(player.index + 1, player.index + 31);
   $("#up-next").replaceChildren(...(up.length
     ? up.map((q, i) => h("li", { class: "row" },
         h("button", { type: "button", class: "row-main", onclick: () => player.jump(player.index + 1 + i) },
-          h("img", { class: "thumb", src: thumbUrl(q.thumb), alt: "", loading: "lazy", crossorigin: "anonymous" }),
+          h("img", { class: "thumb", src: thumbOf(q), alt: "", loading: "lazy" }),
           h("span", { class: "row-text" },
-            h("span", { class: "row-title" }, q.title),
-            h("span", { class: "row-meta" }, [q.artist, q.radio && "Similar"].filter(Boolean).join(" · "))))))
-    : [h("li", { class: "note" }, settings.radio && t.source === "youtube" ? "Finding similar songs..." : "Nothing queued.")]));
+            h("span", { class: "row-title", dir: "auto" }, q.title),
+            h("span", { class: "row-meta", dir: "auto" }, [q.artist, q.radio && "Similar"].filter(Boolean).join(" · "))))))
+    : [h("li", { class: "note" }, settings.radio ? "Finding similar songs..." : "Nothing queued.")]));
 }
 $("#toggle").addEventListener("click", () => player.toggle());
 $("#next").addEventListener("click", () => player.next());
 $("#prev").addEventListener("click", () => player.prev());
 $("#save").addEventListener("click", () => player.current && toggleSave(player.current));
-$("#mode").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-mode]");
-  if (b && !b.disabled) player.setMode(b.dataset.mode);
-});
 
 let seeking = false;
 const seekEl = $("#seek");
 seekEl.addEventListener("input", () => {
   seeking = true;
-  const d = player.el.duration;
-  if (isFinite(d)) $("#t-now").textContent = fmtTime((seekEl.value / 1000) * d);
+  const d = player.duration();
+  if (d) $("#t-now").textContent = fmtTime((seekEl.value / 1000) * d);
   seekEl.style.setProperty("--p", `${seekEl.value / 10}%`);
 });
 seekEl.addEventListener("change", () => {
-  const d = player.el.duration;
-  if (isFinite(d)) player.seek((seekEl.value / 1000) * d);
+  const d = player.duration();
+  if (d) player.seek((seekEl.value / 1000) * d);
   seeking = false;
 });
 
 player.addEventListener("time", (e) => {
   const { current: ct, duration: d } = e.detail;
-  const p = isFinite(d) && d > 0 ? ct / d : 0;
+  const p = d > 0 ? Math.min(1, ct / d) : 0;
   $("#mini-bar").style.width = `${p * 100}%`;
   if (sheet.hidden || seeking) return;
   seekEl.value = Math.round(p * 1000);
   seekEl.style.setProperty("--p", `${p * 100}%`);
   $("#t-now").textContent = fmtTime(ct);
-  $("#t-left").textContent = isFinite(d) ? `-${fmtTime(d - ct)}` : "Live";
+  $("#t-left").textContent = d ? `-${fmtTime(d - ct)}` : "";
 });
-player.addEventListener("change", () => { renderMini(); renderPlayState(); markPlaying(); if (!sheet.hidden) renderSheet(); });
+player.addEventListener("change", () => { renderMini(); renderPlayState(); markPlaying(); renderSheet(); });
 player.addEventListener("state", renderPlayState);
 
 // ------------------------------------------------------------------ settings
 
-const settingsDlg = $("#settings");
-$("#open-settings").addEventListener("click", async () => {
+$("#open-settings").addEventListener("click", () => {
   $("#set-skip").checked = settings.skip;
   $("#set-radio").checked = settings.radio;
-  $("#set-handoff").checked = settings.handoff;
-  settingsDlg.showModal();
-  renderStatus();
+  $("#settings").showModal();
 });
-for (const [id, k] of [["set-skip", "skip"], ["set-radio", "radio"], ["set-handoff", "handoff"]]) {
+for (const [id, k] of [["set-skip", "skip"], ["set-radio", "radio"]]) {
   $(`#${id}`).addEventListener("change", (e) => { settings[k] = e.target.checked; saveSettings(); });
 }
-async function renderStatus() {
-  const dl = $("#status");
-  dl.replaceChildren(h("dt", {}, "Checking"), h("dd", {}, "..."));
+$("#export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(library.backup(), null, 1)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `watchr-backup-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+});
+$("#import").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
   try {
-    const s = await api.status();
-    const good = (ok) => h("span", { class: "sq", style: `background:${ok ? "#6FAE8A" : "#C2553A"}` });
-    const rows = [
-      ["yt-dlp", [s.yt_dlp]],
-      ["Token helper", [good(s.po_token_provider === "ok"), s.po_token_provider === "ok" ? "Running" : "Not running"]],
-      ["JavaScript", [good(s.js_runtime !== "missing"), s.js_runtime === "missing" ? "Missing" : "Found"]],
-      ["Cookies", [s.cookies ? "Loaded" : "None (fine unless YouTube asks for a bot check)"]],
-    ];
-    if (s.recent_errors.length) rows.push(["Last error", [`${s.recent_errors[0].at}: ${s.recent_errors[0].error}`]]);
-    dl.replaceChildren(...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, ...v)]));
-  } catch {
-    dl.replaceChildren(h("dt", {}, "Server"), h("dd", {}, "Not reachable"));
+    library.restore(JSON.parse(await f.text()));
+    toast("Library restored");
+    $("#settings").close();
+    show("library");
+  } catch (err) {
+    toast(err.message || "That file couldn't be read.");
   }
-}
-$("#update").addEventListener("click", async (e) => {
-  const b = e.currentTarget;
-  b.disabled = true;
-  b.textContent = "Updating...";
-  const r = await api.update().catch(() => ({ ok: false }));
-  b.textContent = r.ok ? "Updated. Server is restarting." : "Update failed. Check the server.";
-  setTimeout(() => { b.disabled = false; b.textContent = "Update yt-dlp and restart the server"; renderStatus(); }, 8000);
-});
-
-// ------------------------------------------------------------------ server link
-
-function showConnect(message) {
-  for (const v of $$(".view")) v.hidden = true;
-  $("#tabs").hidden = true;
-  $("#mini").hidden = true;
-  $("#connect").hidden = false;
-  const err = $("#connect-err");
-  err.hidden = !message;
-  err.textContent = message || "";
-  $("#server").value = BASE;
-}
-$("#connect-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const btn = $("#connect-btn"), err = $("#connect-err");
-  let origin;
-  try { origin = normalizeServer($("#server").value); } catch { origin = ""; }
-  if (!origin) { err.hidden = false; err.textContent = "That doesn't look like a link."; return; }
-  btn.disabled = true;
-  btn.textContent = "Checking...";
-  const ok = await ping(origin);
-  btn.disabled = false;
-  btn.textContent = "Connect";
-  if (!ok) {
-    err.hidden = false;
-    err.textContent = `No server answered at ${origin}. Check that Tailscale is on and the box is running.`;
-    return;
-  }
-  setServer(origin);
-  location.reload();
-});
-$("#change-server").addEventListener("click", () => {
-  settingsDlg.close();
-  player.pause();
-  showConnect();
+  e.target.value = "";
 });
 
 // ------------------------------------------------------------------ start
 
-function start() {
-  loadFonts();
-  $("#connect").hidden = true;
-  $("#tabs").hidden = false;
-  $("#change-server").hidden = !BASE;
-  player.init();
-  renderMini();
-  renderPlayState();
-  show("home");
-}
+player.init($("#yt"));
+renderMini();
+renderPlayState();
+show("home");
 
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
-}
-(async () => {
-  // Served by the home server itself, or a server link saved earlier: go straight in.
-  // On Vercel with no link yet: ask for it.
-  if (BASE || (await ping(""))) start();
-  else showConnect();
-})();
+// First visit: show how to keep it playing with the screen off
+try {
+  if (!localStorage.getItem("watchr.seenLockHelp")) {
+    localStorage.setItem("watchr.seenLockHelp", "1");
+    player.addEventListener("state", function once() {
+      if (!player.playing) return;
+      player.removeEventListener("state", once);
+      setTimeout(() => toast("Tip: tap Screen off in the player to keep music going with your phone locked."), 1500);
+    });
+  }
+} catch {}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

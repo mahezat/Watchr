@@ -1,9 +1,10 @@
-// Caches the app shell so it opens instantly. Never touches /api (streams, search).
-const VERSION = "player-v2";
+// Caches the app shell so it opens instantly. Never touches /api (search) or YouTube.
+const VERSION = "watchr-v3";
 const SHELL = [
   "/", "/index.html", "/styles.css", "/manifest.webmanifest",
   "/js/app.js", "/js/api.js", "/js/player.js",
-  "/icons/icon-192.png", "/icons/blank.svg",
+  "/fonts/archivo-latin-wdth-normal.woff2", "/fonts/archivo-latin-ext-wdth-normal.woff2",
+  "/icons/icon-192.png",
 ];
 
 self.addEventListener("install", (e) => {

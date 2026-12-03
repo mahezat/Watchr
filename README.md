@@ -1,45 +1,38 @@
 # Watchr
 
-A personal Spotify-style app for YouTube, YouTube Music and SoundCloud. Search, play audio with the screen locked, switch to video when you want it. No ads, no tracking.
+A personal Spotify-style app for YouTube music and videos. Search, save songs, build a queue, and keep listening with your phone locked. Free, no server to run.
 
-Setup: see [SETUP.md](SETUP.md).
+Live: https://watchr-one.vercel.app
 
 ## How it works
 
 ```
-iPhone (home screen app)
-   |  Tailscale (private, encrypted)
-Home Linux box
-   ├─ app: search, stream relay, library (FastAPI + yt-dlp)
-   └─ pot: YouTube token helper (bgutil)
-   |
-YouTube / YouTube Music / SoundCloud
+iPhone, in Brave
+ ├─ Watchr page (Vercel)  ── search ──>  /api/search (Vercel function: YouTube Music + YouTube)
+ ├─ YouTube's official embedded player (youtube-nocookie.com) plays the music
+ └─ Library, history, queue: stored in the browser on the phone
 ```
 
-- YouTube blocks datacenter servers and locks each stream link to the IP that asked for it, so the server runs at home and passes the audio through.
-- Your phone never talks to YouTube or SoundCloud. Thumbnails come through the server too. That's why there are no ads or trackers, without needing Brave.
-- Sponsor reads, "like and subscribe" bits and non-music parts of music videos are skipped with SponsorBlock. The server asks for a 4-character hash prefix, so SponsorBlock never learns which video you watch.
-- When your queue ends, it keeps going with YouTube Music's "similar songs".
-
-## Security
-
-- The server only listens on the box itself (`127.0.0.1`). Tailscale Serve puts it on your private network with HTTPS. Nothing is opened to the internet.
-- The stream relay only forwards links the server itself looked up (random tokens). It can't be used as an open proxy.
-- Thumbnails only load from an allowlist of YouTube, Google and SoundCloud image hosts.
-- Saving and other changes need a custom header, so other websites can't trigger them from your browser.
-- Titles from the internet are added to the page as text, never as HTML.
+- **Playback** uses YouTube's official embedded player, so it plays straight from YouTube to your phone. No stream extraction, no proxy, no home server.
+- **Brave** blocks the ads. Use Watchr in a Brave tab, not from a home-screen icon (home-screen apps on iPhone run without Brave's blocking).
+- **Screen off:** tap the video's full-screen button, swipe home (it becomes a floating player), then lock. It keeps playing and moves to the next song on its own. Tested on iPhone.
+- **Similar songs** from YouTube Music keep playing when your queue ends.
+- **SponsorBlock** skips sponsor reads and non-music parts. The phone asks SponsorBlock with a 4-character hash prefix, so it never learns which video you watch.
+- **Backup:** Library, Settings has "Save a backup file" and "Restore". Clearing Brave's site data clears the library.
 
 ## Layout
 
-- `server/app/extract.py`: search and stream lookup (yt-dlp, ytmusicapi)
-- `server/app/proxy.py`: stream relay, HLS rewriting, thumbnail allowlist
-- `server/app/library.py`: saved songs and history (SQLite in `data/`)
-- `server/app/main.py`: the API
-- `web/`: the app (no build step). `js/player.js` holds the playback logic.
-- `server/tests/`: `cd server && pip install -r requirements.txt pytest && python -m pytest`
+- `web/index.html`, `web/styles.css`: the app (no build step). The UI is a stand-in until the Stitch designs are wired in.
+- `web/js/player.js`: queue and playback on top of the YouTube IFrame Player API.
+- `web/js/api.js`: search calls, SponsorBlock, library storage.
+- `web/js/app.js`: screens.
+- `web/api/search.py`: Vercel Python function for search and "similar songs" (yt-dlp search results, ytmusicapi).
+- `web/vercel.json`: security headers. The page can only load scripts from itself and youtube.com, and only frame YouTube's player.
+
+Vercel deploys `web/` on every push to `main`.
 
 ## Notes
 
-- This breaks YouTube's terms of service. It's for personal use.
-- The UI here is a stand-in until the Stitch designs are wired in.
-- Fonts: Archivo (SIL Open Font License, `web/fonts/OFL.txt`). Video on desktop browsers: hls.js (Apache 2.0).
+- Some songs can't play outside YouTube because their owner turned off embedding. Watchr says so and skips to the next one.
+- Search uses unofficial YouTube Music and YouTube search. If it breaks, update `yt-dlp` / `ytmusicapi` by redeploying (Vercel installs the latest versions).
+- Fonts: Archivo (SIL Open Font License, `web/fonts/OFL.txt`).

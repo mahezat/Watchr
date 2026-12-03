@@ -5,7 +5,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; connect-src 'self' https://*.ts.net; img-src 'self' https://*.ts.net https://i.ytimg.com https://*.googleusercontent.com https://yt3.ggpht.com data: blob:; media-src 'self' https://*.ts.net blob:; font-src 'self' https://*.ts.net; script-src 'self' https://*.ts.net https://www.youtube.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; connect-src 'self' https://sponsor.ajay.app; img-src 'self' https://i.ytimg.com https://*.googleusercontent.com https://yt3.ggpht.com data: blob:; script-src 'self' https://www.youtube.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "Referrer-Policy",

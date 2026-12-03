@@ -1,96 +1,104 @@
-// Where the home server is. Empty = this page is served by the server itself.
-// On Vercel, it's the Tailscale link saved on first open (player.server).
-const SERVER_KEY = "player.server";
-export let BASE = "";
-try { BASE = localStorage.getItem(SERVER_KEY) || ""; } catch {}
-
-export function normalizeServer(input) {
-  let s = (input || "").trim();
-  if (!s) return "";
-  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
-  const u = new URL(s);
-  return u.origin;
-}
-export function setServer(origin) {
-  BASE = origin;
-  try {
-    if (origin) localStorage.setItem(SERVER_KEY, origin);
-    else localStorage.removeItem(SERVER_KEY);
-  } catch {}
-}
-
-/** Is a server answering at `base` ("" = this page's own origin)? */
-export async function ping(base = BASE, ms = 6000) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try {
-    const r = await fetch(`${base}/api/status`, { signal: ctl.signal });
-    return r.ok && !!(await r.json()).yt_dlp;
-  } catch {
-    return false;
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-const HEADERS = { "x-player": "1", "content-type": "application/json" };
+// Search goes to the Vercel function. Your library lives in this browser.
 const enc = encodeURIComponent;
 
 async function get(path) {
   let r;
   try {
-    r = await fetch(BASE + path);
+    r = await fetch(path);
   } catch {
-    throw new Error("Can't reach your server. Is the home box on, and Tailscale on?");
+    throw new Error("No connection. Check your internet.");
   }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || body.detail || `Request failed (${r.status})`);
+  if (!r.ok) throw new Error(body.error || `Search failed (${r.status})`);
   return body;
 }
 
-function send(method, path, data) {
-  return fetch(BASE + path, { method, headers: HEADERS, body: data ? JSON.stringify(data) : undefined })
-    .then((r) => r.json().catch(() => ({})));
-}
-
-const slim = (t) => ({
-  source: t.source, id: t.id, title: t.title, artist: t.artist,
-  duration: t.duration, thumb: t.thumb, origin: t.origin, kind: t.kind,
-});
-
 export const api = {
-  search: (q, source = "all") => get(`/api/search?q=${enc(q)}&source=${source}`),
-  track: (t) => get(`/api/track/${t.source}/${enc(t.id)}`),
-  prepare: (t) => send("POST", `/api/prepare/${t.source}/${enc(t.id)}`).catch(() => {}),
-  upNext: (id) => get(`/api/up-next/${enc(id)}`),
-  skips: (id) => get(`/api/skip/${enc(id)}`),
-  library: () => get("/api/library"),
-  save: (t) => send("PUT", "/api/saved", slim(t)),
-  unsave: (t) => send("DELETE", `/api/saved/${t.source}/${enc(t.id)}`),
-  played: (t) => send("POST", "/api/played", slim(t)).catch(() => {}),
-  status: () => get("/api/status"),
-  update: () => send("POST", "/api/update"),
+  search: (q) => get(`/api/search?q=${enc(q)}`),
+  upNext: (id) => get(`/api/search?next=${enc(id)}`),
+  async skips(id) {
+    // SponsorBlock, asked by a 4-character hash prefix so it never learns which video you watch
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id));
+    const prefix = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 4);
+    const cats = enc(JSON.stringify(["sponsor", "selfpromo", "interaction", "music_offtopic"]));
+    const r = await fetch(`https://sponsor.ajay.app/api/skipSegments/${prefix}?categories=${cats}`);
+    if (!r.ok) return [];
+    const hit = (await r.json()).find((v) => v.videoID === id);
+    return (hit ? hit.segments : [])
+      .filter((s) => (s.actionType || "skip") === "skip")
+      .map((s) => ({ start: s.segment[0], end: s.segment[1], category: s.category }));
+  },
 };
 
-export const streamUrl = (t, kind = "audio") => `${BASE}/api/stream/${t.source}/${enc(t.id)}?kind=${kind}`;
-export const thumbUrl = (u) => (u ? `${BASE}/api/thumb?u=${enc(u)}` : "/icons/blank.svg");
-export const keyOf = (t) => `${t.source}:${t.id}`;
+// ---------------------------------------------------------------- library
 
-// Fonts and the desktop video library live on the home server, so the Vercel copy stays tiny
-export function loadFonts() {
-  if (!("fonts" in document) || typeof FontFace === "undefined") return;
-  const faces = [
-    ["archivo-latin-wdth-normal.woff2", "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"],
-    ["archivo-latin-ext-wdth-normal.woff2", "U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF"],
-  ];
-  for (const [file, range] of faces) {
-    const f = new FontFace("Archivo", `url(${BASE}/fonts/${file}) format("woff2")`,
-      { weight: "100 900", stretch: "62% 125%", display: "swap", unicodeRange: range });
-    document.fonts.add(f);
-    f.load().catch(() => {});
-  }
+const K = { saved: "watchr.saved", plays: "watchr.plays", tracks: "watchr.tracks", searches: "watchr.searches" };
+
+function read(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch { return fallback; }
 }
-export const hlsScriptUrl = () => `${BASE}/js/hls.light.min.js`;
+function write(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+
+export const slim = (t) => ({
+  id: String(t.id), title: t.title || "Untitled", artist: t.artist || "",
+  duration: t.duration || null, thumb: t.thumb || "", origin: t.origin || "youtube",
+});
+
+function remember(t) {
+  const tracks = read(K.tracks, {});
+  tracks[t.id] = slim(t);
+  write(K.tracks, tracks);
+}
+
+export const library = {
+  isSaved: (id) => read(K.saved, []).some((s) => s.id === id),
+  save(t) {
+    remember(t);
+    write(K.saved, [{ id: t.id, at: Date.now() }, ...read(K.saved, []).filter((s) => s.id !== t.id)]);
+  },
+  unsave(id) { write(K.saved, read(K.saved, []).filter((s) => s.id !== id)); },
+  played(t) {
+    remember(t);
+    write(K.plays, [{ id: t.id, at: Date.now() }, ...read(K.plays, [])].slice(0, 2000));
+  },
+  saved() {
+    const tracks = read(K.tracks, {});
+    return read(K.saved, []).map((s) => tracks[s.id]).filter(Boolean);
+  },
+  recent(n = 40) {
+    const tracks = read(K.tracks, {}), seen = new Set(), out = [];
+    for (const p of read(K.plays, [])) {
+      if (seen.has(p.id) || !tracks[p.id]) continue;
+      seen.add(p.id); out.push(tracks[p.id]);
+      if (out.length >= n) break;
+    }
+    return out;
+  },
+  onRepeat(days = 30, n = 12) {
+    const tracks = read(K.tracks, {}), since = Date.now() - days * 864e5, count = {};
+    for (const p of read(K.plays, [])) if (p.at > since) count[p.id] = (count[p.id] || 0) + 1;
+    return Object.entries(count).filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1])
+      .map(([id]) => tracks[id]).filter(Boolean).slice(0, n);
+  },
+  searches: () => read(K.searches, []),
+  rememberSearch(q) {
+    write(K.searches, [q, ...read(K.searches, []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8));
+  },
+  backup() {
+    return { app: "watchr", version: 1, at: new Date().toISOString(),
+      saved: read(K.saved, []), plays: read(K.plays, []), tracks: read(K.tracks, {}), searches: read(K.searches, []) };
+  },
+  restore(data) {
+    if (!data || data.app !== "watchr") throw new Error("That isn't a Watchr backup.");
+    const ok = (a) => Array.isArray(a) ? a.filter((x) => x && typeof x.id === "string" && typeof x.at === "number") : [];
+    const tracks = {};
+    for (const [id, t] of Object.entries(data.tracks || {})) if (t && typeof t.id === "string") tracks[id] = slim(t);
+    write(K.saved, ok(data.saved)); write(K.plays, ok(data.plays).slice(0, 2000)); write(K.tracks, tracks);
+    write(K.searches, (Array.isArray(data.searches) ? data.searches : []).filter((s) => typeof s === "string").slice(0, 8));
+  },
+};
 
 export function fmtTime(s) {
   if (s == null || !isFinite(s)) return "";
@@ -99,4 +107,4 @@ export function fmtTime(s) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-export const SOURCE_LABEL = { youtube: "YouTube", music: "YouTube Music", soundcloud: "SoundCloud" };
+export const SOURCE_LABEL = { music: "Song", youtube: "Video" };

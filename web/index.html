@@ -35,7 +35,7 @@
   <section id="connect" class="connect" hidden>
     <h1>Connect your server</h1>
     <p>Paste the link that <code>install.sh</code> printed on your Linux box. It looks like <code>https://homebox.tail1234.ts.net</code>. Turn Tailscale on first.</p>
-    <form id="connect-form" autocomplete="off">
+    <form id="connect-form" autocomplete="off" novalidate>
       <label class="field"><input id="server" type="url" inputmode="url" placeholder="https://homebox.tail1234.ts.net" autocapitalize="off" spellcheck="false" enterkeyhint="go" required></label>
       <button class="wide-btn" id="connect-btn">Connect</button>
       <p class="err" id="connect-err" hidden></p>

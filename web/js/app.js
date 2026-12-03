@@ -1,4 +1,4 @@
-import { api, thumbUrl, keyOf, fmtTime, SOURCE_LABEL } from "./api.js";
+import { api, thumbUrl, keyOf, fmtTime, SOURCE_LABEL, BASE, ping, setServer, normalizeServer, loadFonts } from "./api.js";
 import { player, settings, saveSettings } from "./player.js";
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -69,7 +69,7 @@ function row(t, list, i, { showSource = false } = {}) {
   const playing = player.current && keyOf(player.current) === keyOf(t);
   return h("li", { class: `row${playing ? " playing" : ""}`, dataset: { key: keyOf(t) } },
     h("button", { type: "button", class: "row-main", onclick: () => player.playList(list, i) },
-      h("img", { class: `thumb${isWide(t) ? " wide" : ""}`, src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async" }),
+      h("img", { class: `thumb${isWide(t) ? " wide" : ""}`, src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async", crossorigin: "anonymous" }),
       h("span", { class: "row-text" },
         h("span", { class: "row-title" }, t.title),
         h("span", { class: "row-meta" }, meta(t, showSource)))),
@@ -78,7 +78,7 @@ function row(t, list, i, { showSource = false } = {}) {
 
 function card(t, list, i) {
   return h("button", { type: "button", class: "card", onclick: () => player.playList(list, i) },
-    h("img", { src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async" }),
+    h("img", { src: thumbUrl(t.thumb), alt: "", loading: "lazy", decoding: "async", crossorigin: "anonymous" }),
     h("span", { class: "row-title" }, t.title),
     h("span", { class: "row-meta" }, t.artist || ""));
 }
@@ -373,7 +373,7 @@ function renderSheet() {
   $("#up-next").replaceChildren(...(up.length
     ? up.map((q, i) => h("li", { class: "row" },
         h("button", { type: "button", class: "row-main", onclick: () => player.jump(player.index + 1 + i) },
-          h("img", { class: "thumb", src: thumbUrl(q.thumb), alt: "", loading: "lazy" }),
+          h("img", { class: "thumb", src: thumbUrl(q.thumb), alt: "", loading: "lazy", crossorigin: "anonymous" }),
           h("span", { class: "row-text" },
             h("span", { class: "row-title" }, q.title),
             h("span", { class: "row-meta" }, [q.artist, q.radio && "Similar"].filter(Boolean).join(" · "))))))
@@ -455,13 +455,62 @@ $("#update").addEventListener("click", async (e) => {
   setTimeout(() => { b.disabled = false; b.textContent = "Update yt-dlp and restart the server"; renderStatus(); }, 8000);
 });
 
+// ------------------------------------------------------------------ server link
+
+function showConnect(message) {
+  for (const v of $$(".view")) v.hidden = true;
+  $("#tabs").hidden = true;
+  $("#mini").hidden = true;
+  $("#connect").hidden = false;
+  const err = $("#connect-err");
+  err.hidden = !message;
+  err.textContent = message || "";
+  $("#server").value = BASE;
+}
+$("#connect-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("#connect-btn"), err = $("#connect-err");
+  let origin;
+  try { origin = normalizeServer($("#server").value); } catch { origin = ""; }
+  if (!origin) { err.hidden = false; err.textContent = "That doesn't look like a link."; return; }
+  btn.disabled = true;
+  btn.textContent = "Checking...";
+  const ok = await ping(origin);
+  btn.disabled = false;
+  btn.textContent = "Connect";
+  if (!ok) {
+    err.hidden = false;
+    err.textContent = `No server answered at ${origin}. Check that Tailscale is on and the box is running.`;
+    return;
+  }
+  setServer(origin);
+  location.reload();
+});
+$("#change-server").addEventListener("click", () => {
+  settingsDlg.close();
+  player.pause();
+  showConnect();
+});
+
 // ------------------------------------------------------------------ start
 
-player.init();
-renderMini();
-renderPlayState();
-show("home");
+function start() {
+  loadFonts();
+  $("#connect").hidden = true;
+  $("#tabs").hidden = false;
+  $("#change-server").hidden = !BASE;
+  player.init();
+  renderMini();
+  renderPlayState();
+  show("home");
+}
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
+(async () => {
+  // Served by the home server itself, or a server link saved earlier: go straight in.
+  // On Vercel with no link yet: ask for it.
+  if (BASE || (await ping(""))) start();
+  else showConnect();
+})();

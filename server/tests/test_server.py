@@ -194,3 +194,20 @@ def test_clock_to_seconds():
     assert extract.clock_to_seconds("1:02:03") == 3723
     assert extract.clock_to_seconds(None) is None
     assert extract.clock_to_seconds("live") is None
+
+
+def test_cors_only_for_allowed_origin(monkeypatch):
+    import importlib
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://player.vercel.app")
+    m = importlib.reload(main)
+    c = TestClient(m.app)
+    pre = c.options("/api/saved", headers={"origin": "https://player.vercel.app",
+                                            "access-control-request-method": "PUT",
+                                            "access-control-request-headers": "x-player,content-type"})
+    assert pre.status_code == 200
+    assert pre.headers["access-control-allow-origin"] == "https://player.vercel.app"
+    bad = c.options("/api/saved", headers={"origin": "https://evil.vercel.app",
+                                            "access-control-request-method": "PUT"})
+    assert "access-control-allow-origin" not in bad.headers
+    monkeypatch.delenv("ALLOWED_ORIGINS")
+    importlib.reload(main)

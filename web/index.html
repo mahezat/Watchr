@@ -13,7 +13,6 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="preload" href="/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -33,6 +32,16 @@
 </svg>
 
 <main id="app">
+  <section id="connect" class="connect" hidden>
+    <h1>Connect your server</h1>
+    <p>Paste the link that <code>install.sh</code> printed on your Linux box. It looks like <code>https://homebox.tail1234.ts.net</code>. Turn Tailscale on first.</p>
+    <form id="connect-form" autocomplete="off">
+      <label class="field"><input id="server" type="url" inputmode="url" placeholder="https://homebox.tail1234.ts.net" autocapitalize="off" spellcheck="false" enterkeyhint="go" required></label>
+      <button class="wide-btn" id="connect-btn">Connect</button>
+      <p class="err" id="connect-err" hidden></p>
+    </form>
+  </section>
+
   <section id="home" class="view" data-view="home">
     <header class="top"><h1>Home</h1></header>
     <div id="home-body"></div>
@@ -72,7 +81,7 @@
 
 <div id="mini" class="mini" hidden>
   <button type="button" class="mini-open" id="mini-open" aria-label="Open player">
-    <img class="mini-art" id="mini-art" alt="">
+    <img class="mini-art" id="mini-art" alt="" crossorigin="anonymous">
     <span class="mini-text"><span class="mini-title" id="mini-title"></span><span class="mini-artist" id="mini-artist"></span></span>
   </button>
   <button type="button" class="icon-btn" id="mini-toggle" aria-label="Play"><svg class="ic"><use href="#i-play"/></svg></button>
@@ -95,7 +104,7 @@
       </div>
     </div>
     <div class="stage" id="stage">
-      <img id="art" alt="">
+      <img id="art" alt="" crossorigin="anonymous">
       <video id="video" playsinline preload="metadata"></video>
     </div>
     <div class="now">
@@ -137,6 +146,7 @@
     <label class="toggle"><span>Switch to audio when the screen locks<small>Video stops in the background on iPhone</small></span><input type="checkbox" id="set-handoff" checked></label>
     <h3>Server</h3>
     <dl id="status" class="status"></dl>
+    <button type="button" class="wide-btn" id="change-server" hidden>Change server</button>
     <button type="button" class="wide-btn" id="update">Update yt-dlp and restart the server</button>
   </form>
 </dialog>

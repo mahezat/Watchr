@@ -5,7 +5,7 @@
 // asked for it (a tap, a lock-screen button, or the song ending). So load() never
 // awaits anything before play(); lookups for extras happen after.
 
-import { api, streamUrl, thumbUrl, keyOf, SOURCE_LABEL } from "./api.js";
+import { api, streamUrl, thumbUrl, keyOf, hlsScriptUrl, SOURCE_LABEL } from "./api.js";
 
 const audio = document.getElementById("audio");
 const video = document.getElementById("video");
@@ -34,7 +34,7 @@ function loadHls() {
   if (hlsLib) return hlsLib;
   hlsLib = new Promise((res, rej) => {
     const s = document.createElement("script");
-    s.src = "/js/hls.light.min.js";
+    s.src = hlsScriptUrl();
     s.onload = () => res(window.Hls);
     s.onerror = rej;
     document.head.appendChild(s);

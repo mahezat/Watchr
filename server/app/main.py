@@ -16,6 +16,7 @@ import httpx
 import yt_dlp
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -35,6 +36,19 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="Player", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+# The copy of the app hosted on Vercel calls this server from another origin.
+# Only the origins listed in ALLOWED_ORIGINS may (comma-separated, exact match).
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if ALLOWED_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=ALLOWED_ORIGINS,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["x-player", "content-type", "range"],
+        expose_headers=["content-range", "content-length", "accept-ranges"],
+        max_age=86400,
+    )
 lib = Library(str(DATA_DIR / "library.db"))
 client = httpx.AsyncClient(follow_redirects=True, timeout=httpx.Timeout(20.0, read=60.0),
                            limits=httpx.Limits(max_connections=64))

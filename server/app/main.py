@@ -35,7 +35,7 @@ async def lifespan(_app):
     await client.aclose()
 
 
-app = FastAPI(title="Player", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app = FastAPI(title="Watchr", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 
 # The copy of the app hosted on Vercel calls this server from another origin.
 # Only the origins listed in ALLOWED_ORIGINS may (comma-separated, exact match).

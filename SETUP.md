@@ -11,8 +11,8 @@ About 15 minutes, once.
 ## 1. Put this folder on the box
 
 ```
-git clone https://github.com/mahezat/<repo-name>.git player
-cd player
+git clone https://github.com/mahezat/Watchr.git watchr
+cd watchr
 ```
 
 (Or copy the folder over any way you like.)
@@ -48,7 +48,7 @@ YouTube rarely does this on a home connection, but if the app says so:
 
 1. In a desktop browser, sign into a spare Google account (not your main one; YouTube can flag accounts used this way).
 2. Export its cookies as `cookies.txt` with an extension like "Get cookies.txt LOCALLY".
-3. Put the file at `player/data/cookies.txt` on the box.
+3. Put the file at `watchr/data/cookies.txt` on the box.
 4. In `docker-compose.yml`, remove the `#` in front of `COOKIES_FILE: /data/cookies.txt`.
 5. Run `docker compose up -d`.
 

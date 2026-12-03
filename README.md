@@ -1,4 +1,4 @@
-# Player
+# Watchr
 
 A personal Spotify-style app for YouTube, YouTube Music and SoundCloud. Search, play audio with the screen locked, switch to video when you want it. No ads, no tracking.
 

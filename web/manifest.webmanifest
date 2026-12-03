@@ -1,6 +1,6 @@
 {
-  "name": "Player",
-  "short_name": "Player",
+  "name": "Watchr",
+  "short_name": "Watchr",
   "description": "Search and play YouTube, YouTube Music and SoundCloud. No ads, no tracking.",
   "start_url": "/",
   "scope": "/",
